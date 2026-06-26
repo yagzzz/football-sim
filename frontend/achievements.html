@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Football-Sim — Başarımlar</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: "class" };</script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <style>
+    body { background: #0d1117; }
+    .ach-card.unlocked { border-color: #22c55e; background: rgba(34,197,94,.05); }
+    .ach-card:not(.unlocked) { filter: grayscale(.4); }
+    .progress-bar { transition: width .8s cubic-bezier(.4,0,.2,1); }
+    .tab-active { background: #1d4ed8; color: #fff; }
+    .tab-btn { transition: background .15s, color .15s; }
+  </style>
+</head>
+<body class="min-h-screen text-gray-100 font-sans">
+
+<!-- NAV -->
+<nav class="border-b border-gray-800 px-6 py-3 flex items-center justify-between">
+  <div class="flex items-center gap-3">
+    <a href="index.html" class="text-gray-400 hover:text-white transition">
+      <i class="fa-solid fa-arrow-left"></i>
+    </a>
+    <i class="fa-solid fa-medal text-yellow-400 text-xl"></i>
+    <span class="font-bold text-lg">Başarımlar</span>
+  </div>
+  <div class="flex items-center gap-3 text-sm">
+    <span id="unlocked-count" class="text-gray-400"></span>
+    <span id="save-label" class="text-blue-400 font-medium"></span>
+  </div>
+</nav>
+
+<!-- SUMMARY BAR -->
+<div class="bg-gray-900 border-b border-gray-800 px-6 py-4">
+  <div class="max-w-4xl mx-auto flex items-center gap-6">
+    <div class="flex-1">
+      <div class="flex justify-between text-xs text-gray-400 mb-1">
+        <span>Genel İlerleme</span>
+        <span id="total-pct">0%</span>
+      </div>
+      <div class="h-2 bg-gray-800 rounded-full overflow-hidden">
+        <div id="total-bar" class="h-full bg-gradient-to-r from-blue-600 to-green-500 progress-bar"
+             style="width:0%"></div>
+      </div>
+    </div>
+    <div class="flex gap-6 text-center shrink-0">
+      <div>
+        <div id="unlocked-n" class="text-2xl font-bold text-green-400">0</div>
+        <div class="text-xs text-gray-500">Açık</div>
+      </div>
+      <div>
+        <div id="total-n" class="text-2xl font-bold text-gray-400">0</div>
+        <div class="text-xs text-gray-500">Toplam</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TABS -->
+<div class="max-w-4xl mx-auto px-6 py-5">
+  <div class="flex gap-2 mb-6 bg-gray-900 border border-gray-800 p-1 rounded-xl w-fit">
+    <button class="tab-btn tab-active px-4 py-2 rounded-lg text-sm font-medium"
+            data-tab="draft" onclick="switchTab('draft', this)">
+      🎯 Draft
+    </button>
+    <button class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400
+                   hover:bg-gray-800"
+            data-tab="career" onclick="switchTab('career', this)">
+      🏆 Kariyer
+    </button>
+    <button class="tab-btn px-4 py-2 rounded-lg text-sm font-medium text-gray-400
+                   hover:bg-gray-800"
+            data-tab="squad" onclick="switchTab('squad', this)">
+      👥 Kadro
+    </button>
+  </div>
+
+  <!-- Achievement grids per tab -->
+  <div id="tab-draft"  class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+  <div id="tab-career" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 hidden"></div>
+  <div id="tab-squad"  class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 hidden"></div>
+
+  <!-- Loading / Error -->
+  <div id="ach-loading" class="text-center py-16 text-gray-500">
+    <i class="fa-solid fa-spinner fa-spin text-2xl mb-3"></i>
+    <p class="text-sm">Başarımlar yükleniyor…</p>
+  </div>
+  <div id="ach-error" class="text-center py-16 text-red-400 hidden">
+    <i class="fa-solid fa-triangle-exclamation text-2xl mb-3"></i>
+    <p id="ach-error-msg" class="text-sm"></p>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+const SAVE_ID = parseInt(localStorage.getItem("saveId") ?? "1", 10);
+document.getElementById("save-label").textContent = `Save #${SAVE_ID}`;
+
+let allAchievements = [];
+let currentTab = "draft";
+
+function switchTab(tab, btn) {
+  currentTab = tab;
+  document.querySelectorAll(".tab-btn").forEach(b => {
+    b.classList.remove("tab-active");
+    b.classList.add("text-gray-400");
+    b.classList.remove("text-white");
+  });
+  btn.classList.add("tab-active");
+  btn.classList.remove("text-gray-400");
+
+  ["draft", "career", "squad"].forEach(t => {
+    document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
+  });
+}
+
+function renderAchievement(ach) {
+  const unlocked = ach.unlocked;
+  return `
+    <div class="ach-card ${unlocked ? 'unlocked' : ''}
+                bg-gray-900 border border-gray-800 rounded-2xl p-5
+                flex flex-col gap-3 transition hover:border-gray-600">
+      <!-- Header -->
+      <div class="flex items-start gap-3">
+        <span class="text-3xl">${ach.icon}</span>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="font-semibold text-sm">${ach.title}</span>
+            ${unlocked
+              ? '<span class="text-xs bg-green-900 text-green-300 px-2 py-0.5 rounded-full">✓ Tamamlandı</span>'
+              : '<span class="text-xs bg-gray-800 text-gray-500 px-2 py-0.5 rounded-full">Kilitli</span>'
+            }
+          </div>
+          <p class="text-xs text-gray-500 mt-0.5">${ach.description}</p>
+        </div>
+      </div>
+      <!-- Progress bar -->
+      <div>
+        <div class="flex justify-between text-xs text-gray-500 mb-1">
+          <span>İlerleme</span>
+          <span class="${unlocked ? 'text-green-400' : 'text-gray-400'}">${ach.progress} / ${ach.target}</span>
+        </div>
+        <div class="h-1.5 bg-gray-800 rounded-full overflow-hidden">
+          <div class="h-full progress-bar ${unlocked ? 'bg-green-500' : 'bg-blue-600'}"
+               style="width:${ach.pct}%"></div>
+        </div>
+      </div>
+    </div>`;
+}
+
+async function loadAchievements() {
+  const loading = document.getElementById("ach-loading");
+  const errEl   = document.getElementById("ach-error");
+
+  try {
+    const data = await Api.getAchievements(SAVE_ID);
+    allAchievements = data.achievements;
+
+    loading.classList.add("hidden");
+
+    // Summary
+    const unlocked = allAchievements.filter(a => a.unlocked).length;
+    const total    = allAchievements.length;
+    const pct      = Math.round(unlocked / total * 100);
+
+    document.getElementById("unlocked-n").textContent = unlocked;
+    document.getElementById("total-n").textContent    = total;
+    document.getElementById("total-pct").textContent  = pct + "%";
+    document.getElementById("total-bar").style.width  = pct + "%";
+    document.getElementById("unlocked-count").textContent =
+      `${unlocked}/${total} başarım açık`;
+
+    // Render each tab
+    ["draft", "career", "squad"].forEach(tab => {
+      const container = document.getElementById("tab-" + tab);
+      const items = allAchievements.filter(a => a.tab === tab);
+      container.innerHTML = items.length
+        ? items.map(renderAchievement).join("")
+        : '<p class="text-sm text-gray-600 col-span-3 text-center py-8">Bu sekme için başarım yok.</p>';
+    });
+
+    // Animate progress bars with slight delay
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        document.querySelectorAll(".progress-bar").forEach(bar => {
+          bar.style.width = bar.style.width;  // trigger reflow
+        });
+      });
+    });
+
+  } catch (err) {
+    loading.classList.add("hidden");
+    errEl.classList.remove("hidden");
+    document.getElementById("ach-error-msg").textContent =
+      "Başarımlar yüklenemedi: " + err.message;
+  }
+}
+
+loadAchievements();
+</script>
+</body>
+</html>

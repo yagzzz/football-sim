@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Football-Sim — Ana Menü</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: "class" };</script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <style>
+    body { background: #0d1117; }
+    .card-glow:hover { box-shadow: 0 0 32px 4px rgba(59,130,246,.35); }
+    .gradient-title { background: linear-gradient(135deg,#3b82f6,#8b5cf6,#ec4899);
+                      -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  </style>
+</head>
+<body class="min-h-screen text-gray-100 font-sans">
+
+<!-- ── NAV ──────────────────────────────────────────────────────────── -->
+<nav class="border-b border-gray-800 px-6 py-3 flex items-center justify-between">
+  <div class="flex items-center gap-3">
+    <i class="fa-solid fa-futbol text-blue-400 text-xl"></i>
+    <span class="font-bold text-lg tracking-tight">Football-Sim</span>
+  </div>
+  <div class="flex items-center gap-4 text-sm text-gray-400">
+    <span id="api-status" class="flex items-center gap-1">
+      <span class="w-2 h-2 rounded-full bg-yellow-400 animate-pulse"></span> API bekleniyor…
+    </span>
+    <span id="save-label" class="hidden text-blue-400 font-medium"></span>
+  </div>
+</nav>
+
+<!-- ── HERO ─────────────────────────────────────────────────────────── -->
+<section class="flex flex-col items-center pt-20 pb-10 px-6 text-center">
+  <h1 class="text-6xl font-extrabold tracking-tight gradient-title mb-4">Football-Sim</h1>
+  <p class="text-gray-400 text-lg max-w-xl">
+    Futbol Simülasyonu
+  </p>
+</section>
+
+<!-- ── SAVE SELECTOR ──────────────────────────────────────────────────────── -->
+<section class="max-w-lg mx-auto px-6 mb-10">
+  <label class="text-sm text-gray-400 mb-2 block">Aktif Save ID</label>
+  <div class="flex gap-3">
+    <input id="save-id-input" type="number" value="1" min="1"
+      class="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-gray-100
+             focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+    <button onclick="setSaveId()"
+      class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition">
+      Seç
+    </button>
+  </div>
+</section>
+
+<!-- ── MAIN MENU GRID ─────────────────────────────────────────────────────── -->
+<main class="max-w-4xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-5 mb-16">
+
+  <!-- Draft -->
+  <a href="squad.html?mode=draft"
+     class="group bg-gray-900 border border-gray-800 rounded-2xl p-6 flex flex-col items-center
+            gap-3 cursor-pointer transition card-glow hover:border-blue-500">
+    <span class="text-4xl">🎯</span>
+    <span class="font-semibold text-base">Draft Modu</span>
+    <span class="text-xs text-gray-500 text-center">Oyuncu havuzundan kadro kur</span>
+  </a>
+
+  <!-- Kariyer -->
+  <a href="squad.html?mode=career"
+     class="group bg-gray-900 border border-gray-800 rounded-2xl p-6 flex flex-col items-center
+            gap-3 cursor-pointer transition card-glow hover:border-purple-500">
+    <span class="text-4xl">🏆</span>
+    <span class="font-semibold text-base">Kariyer Modu</span>
+    <span class="text-xs text-gray-500 text-center">Sezon sezon ilerle, transfer yap</span>
+  </a>
+
+  <!-- Turnuva -->
+  <a href="match_view.html?demo=1"
+     class="group bg-gray-900 border border-gray-800 rounded-2xl p-6 flex flex-col items-center
+            gap-3 cursor-pointer transition card-glow hover:border-green-500">
+    <span class="text-4xl">⚽</span>
+    <span class="font-semibold text-base">Turnuva Oluştur</span>
+    <span class="text-xs text-gray-500 text-center">Özel kupa & Dünya kupası</span>
+  </a>
+
+  <!-- Kulüp Yarat (WIP toast) -->
+  <button onclick="showWip()"
+     class="group bg-gray-900 border border-gray-800 rounded-2xl p-6 flex flex-col items-center
+            gap-3 cursor-pointer transition card-glow hover:border-yellow-500">
+    <span class="text-4xl">🏗️</span>
+    <span class="font-semibold text-base">Kulüp Yarat</span>
+    <span class="text-xs text-gray-500 text-center">Sıfırdan kulüp oluştur</span>
+  </button>
+
+  <!-- Oyuncu Kariyeri (WIP) -->
+  <button onclick="showWip()"
+     class="group bg-gray-900 border border-gray-800 rounded-2xl p-6 flex flex-col items-center
+            gap-3 cursor-pointer transition card-glow hover:border-pink-500 col-span-2 md:col-span-1">
+    <span class="text-4xl">👤</span>
+    <span class="font-semibold text-base">Oyuncu Kariyeri</span>
+    <span class="text-xs text-gray-500 text-center">Bir oyuncuyu yönet</span>
+    <span class="text-xs bg-yellow-900 text-yellow-300 px-2 py-0.5 rounded-full">Yapım Aşamasında</span>
+  </button>
+
+  <!-- Başarımlar -->
+  <a href="achievements.html"
+     class="group bg-gray-900 border border-gray-800 rounded-2xl p-6 flex flex-col items-center
+            gap-3 cursor-pointer transition card-glow hover:border-yellow-400 col-span-2 md:col-span-1">
+    <span class="text-4xl">🏅</span>
+    <span class="font-semibold text-base">Başarımlar</span>
+    <span class="text-xs text-gray-500 text-center">Tüm başarımları görüntüle</span>
+  </a>
+
+  <!-- Quick Match -->
+  <button onclick="quickMatch()"
+     class="group bg-gradient-to-br from-blue-700 to-purple-700 border border-blue-600
+            rounded-2xl p-6 flex flex-col items-center gap-3 cursor-pointer transition
+            card-glow col-span-2">
+    <span class="text-4xl">▶️</span>
+    <span class="font-semibold text-base">Demo Maç (Save 1)</span>
+    <span class="text-xs text-blue-200">Fixture #1 simüle et</span>
+  </button>
+
+</main>
+
+<!-- ── STATS PANEL ────────────────────────────────────────────────────────── -->
+<section id="stats-panel" class="max-w-4xl mx-auto px-6 mb-16 hidden">
+  <h2 class="text-lg font-semibold text-gray-300 mb-4">Sezon Özeti</h2>
+  <div id="standings-table" class="bg-gray-900 rounded-2xl border border-gray-800 overflow-hidden">
+    <!-- filled by JS -->
+  </div>
+</section>
+
+<!-- ── SCRIPT ─────────────────────────────────────────────────────────────── -->
+<script src="js/api.js"></script>
+<script>
+let SAVE_ID = parseInt(localStorage.getItem("saveId") ?? "1", 10);
+
+function setSaveId() {
+  const v = parseInt(document.getElementById("save-id-input").value, 10);
+  if (!v || v < 1) { showToast("Geçersiz Save ID", "error"); return; }
+  SAVE_ID = v;
+  localStorage.setItem("saveId", v);
+  document.getElementById("save-label").textContent = `Save #${v}`;
+  document.getElementById("save-label").classList.remove("hidden");
+  showToast(`Save ${v} seçildi`, "success");
+  loadStats();
+}
+
+function showWip() {
+  showToast("⚠️ Bu mod yapım aşamasında!", "warning", 3000);
+}
+
+async function quickMatch() {
+  const btn = event.currentTarget;
+  btn.disabled = true;
+  btn.textContent = "Simüle ediliyor…";
+  try {
+    const result = await Api.simulateMatch(SAVE_ID, 1, "2025/26", null, false);
+    const home = result.home_club_name;
+    const away = result.away_club_name;
+    const score = `${result.home_goals} – ${result.away_goals}`;
+    showToast(`${home} ${score} ${away}`, "success", 5000);
+    // Redirect to match view with result in sessionStorage
+    sessionStorage.setItem("lastMatch", JSON.stringify(result));
+    window.location.href = "match_view.html";
+  } catch (err) {
+    showToast("Simülasyon hatası: " + err.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<span class="text-4xl">▶️</span><span class="font-semibold text-base">Demo Maç (Save 1)</span><span class="text-xs text-blue-200">Fixture #1 simüle et</span>';
+  }
+}
+
+async function loadStats() {
+  try {
+    const comps = await Api.getCompetitions(SAVE_ID);
+    const sl = comps.find(c => c.competition_name === "Süper Lig");
+    if (!sl) return;
+    const rows = await Api.getStandings(SAVE_ID, sl.season_id);
+    const panel = document.getElementById("stats-panel");
+    const table = document.getElementById("standings-table");
+    panel.classList.remove("hidden");
+    table.innerHTML = `
+      <div class="px-4 py-3 border-b border-gray-800 text-sm font-semibold text-gray-400 flex gap-2">
+        <span class="w-6 text-right">#</span>
+        <span class="flex-1">Kulüp</span>
+        <span class="w-8 text-right">O</span>
+        <span class="w-8 text-right">G</span>
+        <span class="w-8 text-right">B</span>
+        <span class="w-8 text-right">M</span>
+        <span class="w-10 text-right">Av</span>
+        <span class="w-10 text-right font-bold text-white">P</span>
+      </div>` +
+      rows.slice(0, 10).map(r => `
+        <div class="px-4 py-2 flex gap-2 text-sm border-b border-gray-800 last:border-0
+                    hover:bg-gray-800 transition items-center">
+          <span class="w-6 text-right text-gray-500">${r.rank}</span>
+          <span class="flex-1 font-medium">${r.club_name}</span>
+          <span class="w-8 text-right text-gray-400">${r.played}</span>
+          <span class="w-8 text-right text-green-400">${r.won}</span>
+          <span class="w-8 text-right text-yellow-400">${r.drawn}</span>
+          <span class="w-8 text-right text-red-400">${r.lost}</span>
+          <span class="w-10 text-right text-gray-400">${r.goal_diff > 0 ? '+' : ''}${r.goal_diff}</span>
+          <span class="w-10 text-right font-bold text-white">${r.points}</span>
+        </div>`).join("");
+  } catch (_) { /* stats not critical on home page */ }
+}
+
+// Startup
+(async () => {
+  document.getElementById("save-id-input").value = SAVE_ID;
+  try {
+    await Api.health();
+    document.getElementById("api-status").innerHTML =
+      '<span class="w-2 h-2 rounded-full bg-green-400"></span> API hazır';
+    loadStats();
+  } catch (_) {
+    document.getElementById("api-status").innerHTML =
+      '<span class="w-2 h-2 rounded-full bg-red-500"></span> API bağlanamadı';
+  }
+})();
+</script>
+</body>
+</html>

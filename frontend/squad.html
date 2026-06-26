@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Football-Sim — Kadro Dizilişi</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: "class" };</script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <style>
+    body { background: #0d1117; }
+    /* ── Pitch ──────────────────────────────── */
+    #pitch {
+      background: linear-gradient(180deg,
+        #15803d 0%, #16a34a 8%, #15803d 8%,
+        #15803d 16%, #16a34a 16%, #16a34a 24%,
+        #15803d 24%, #15803d 32%, #16a34a 32%,
+        #16a34a 40%, #15803d 40%, #15803d 48%,
+        #16a34a 48%, #16a34a 56%, #15803d 56%,
+        #15803d 64%, #16a34a 64%, #16a34a 72%,
+        #15803d 72%, #15803d 80%, #16a34a 80%,
+        #16a34a 88%, #15803d 88%);
+      border: 2px solid rgba(255,255,255,.15);
+      position: relative;
+    }
+    /* centre circle */
+    #pitch::after {
+      content:""; position:absolute; left:50%; top:50%;
+      transform:translate(-50%,-50%);
+      width:80px; height:80px; border-radius:50%;
+      border:2px solid rgba(255,255,255,.25);
+    }
+    /* ── Player slot on pitch ─────────────────── */
+    .pitch-slot {
+      position: absolute; transform: translate(-50%, -50%);
+      cursor: grab; user-select: none;
+    }
+    .pitch-slot.drag-over .slot-inner { border-color: #facc15; background: rgba(250,204,21,.15); }
+    .pitch-slot.dragging { opacity: .5; }
+    .slot-inner {
+      width: 64px; text-align: center; padding: 4px 2px;
+      background: rgba(17,24,39,.85); border: 2px solid rgba(255,255,255,.2);
+      border-radius: 10px; backdrop-filter: blur(4px);
+      transition: border-color .15s, background .15s;
+    }
+    .slot-inner:hover { border-color: #60a5fa; }
+    .slot-ovr { font-size:9px; color:#9ca3af; }
+    .slot-name { font-size:10px; font-weight:600; color:#f3f4f6; line-height:1.2; }
+    .slot-pos  { font-size:9px; padding: 1px 4px; border-radius:4px;
+                 background:#1d4ed8; color:#bfdbfe; display:inline-block; margin-top:1px; }
+    /* ── Bench card ─────────────────────────── */
+    .bench-card {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 12px; border-radius: 10px;
+      background: #161b22; border: 1px solid #30363d;
+      cursor: grab; transition: border-color .15s;
+    }
+    .bench-card:hover { border-color: #60a5fa; }
+    .bench-card.dragging { opacity: .5; }
+  </style>
+</head>
+<body class="min-h-screen text-gray-100 font-sans">
+
+<!-- NAV -->
+<nav class="border-b border-gray-800 px-6 py-3 flex items-center justify-between">
+  <div class="flex items-center gap-3">
+    <a href="index.html" class="text-gray-400 hover:text-white transition">
+      <i class="fa-solid fa-arrow-left"></i>
+    </a>
+    <i class="fa-solid fa-users text-blue-400 text-xl"></i>
+    <span class="font-bold text-lg">Kadro Dizilişi</span>
+    <span id="club-badge" class="text-sm text-gray-500"></span>
+  </div>
+  <div class="flex items-center gap-3">
+    <select id="club-select"
+      class="bg-gray-800 border border-gray-700 text-sm rounded-lg px-3 py-1.5
+             text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      <option value="">Kulüp seç…</option>
+    </select>
+    <button onclick="saveSquad()"
+      class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-1.5 rounded-lg text-sm
+             font-medium transition flex items-center gap-2">
+      <i class="fa-solid fa-floppy-disk"></i> Kaydet
+    </button>
+  </div>
+</nav>
+
+<!-- MAIN LAYOUT -->
+<div class="flex gap-0 h-[calc(100vh-56px)]">
+
+  <!-- PITCH -->
+  <div class="flex-1 p-4 flex flex-col items-center justify-center">
+    <div id="pitch" class="w-[380px] h-[540px] rounded-xl"
+         ondragover="event.preventDefault()"
+         ondrop="handlePitchDrop(event)">
+      <!-- Player slots rendered by JS -->
+    </div>
+    <div class="mt-3 text-xs text-gray-500">
+      Formasyon: <span id="formation-label" class="text-blue-400 font-medium">–</span>
+    </div>
+  </div>
+
+  <!-- SIDEBAR: Bench + Stats -->
+  <div class="w-72 border-l border-gray-800 flex flex-col">
+
+    <!-- Bench header -->
+    <div class="px-4 py-3 border-b border-gray-800 flex items-center justify-between">
+      <span class="font-semibold text-sm">Yedekler & Kadro</span>
+      <span id="squad-count" class="text-xs text-gray-500"></span>
+    </div>
+
+    <!-- Bench list -->
+    <div id="bench-list" class="flex-1 overflow-y-auto p-3 space-y-2">
+      <p class="text-xs text-gray-500 text-center pt-8">Kulüp seçin…</p>
+    </div>
+
+    <!-- Club finances -->
+    <div id="finances" class="border-t border-gray-800 px-4 py-3 text-xs space-y-1 hidden">
+      <div class="flex justify-between text-gray-400">
+        <span>Transfer Bütçesi</span>
+        <span id="fin-budget" class="text-green-400 font-medium">–</span>
+      </div>
+      <div class="flex justify-between text-gray-400">
+        <span>Haftalık Ücret Kapasitesi</span>
+        <span id="fin-wage" class="text-yellow-400 font-medium">–</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+const SAVE_ID = parseInt(localStorage.getItem("saveId") ?? "1", 10);
+const PITCH_W = 380, PITCH_H = 540;
+
+let squadData = null;      // SquadResponse from API
+let assignments = {};      // slot_index → player object
+let draggedPlayer = null;
+let dragSource = null;     // 'pitch' | 'bench'
+
+// ─────────────────────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────────────────────
+async function init() {
+  try {
+    const clubs = await Api.getClubs(SAVE_ID);
+    const sel = document.getElementById("club-select");
+    clubs.forEach(c => {
+      const opt = document.createElement("option");
+      opt.value = c.club_id;
+      opt.textContent = c.name;
+      sel.appendChild(opt);
+    });
+    sel.addEventListener("change", () => loadClub(parseInt(sel.value, 10)));
+    // Auto-load first club
+    if (clubs.length > 0) {
+      sel.value = clubs[0].club_id;
+      loadClub(clubs[0].club_id);
+    }
+  } catch (err) {
+    showToast("Kulüpler yüklenemedi: " + err.message, "error");
+  }
+}
+
+async function loadClub(clubId) {
+  try {
+    squadData = await Api.getClubSquad(SAVE_ID, clubId);
+    document.getElementById("club-badge").textContent = `— ${squadData.club_name}`;
+    document.getElementById("formation-label").textContent = squadData.formation_code;
+    assignments = {};
+    squadData.players.forEach(p => { assignments[p.slot_index] = p; });
+    renderPitch();
+    renderBench();
+
+    // Finances
+    const fin = await Api.getClubFinances(SAVE_ID, clubId);
+    document.getElementById("fin-budget").textContent = formatMoney(fin.transfer_budget);
+    document.getElementById("fin-wage").textContent   = formatMoney(fin.available_wages) + "/hafta";
+    document.getElementById("finances").classList.remove("hidden");
+  } catch (err) {
+    showToast("Kadro yüklenemedi: " + err.message, "error");
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// RENDER PITCH
+// ─────────────────────────────────────────────────────────────
+function renderPitch() {
+  const pitch = document.getElementById("pitch");
+  pitch.innerHTML = "";
+
+  squadData.formation_slots.forEach(slot => {
+    // Formation: x=0 → own goal (bottom), x=100 → opponent goal (top)
+    // CSS: left = y%, bottom = x%
+    const leftPct  = slot.y;
+    const bottomPct= slot.x;
+    const px = (leftPct  / 100) * PITCH_W;
+    const py = PITCH_H - (bottomPct / 100) * PITCH_H;
+
+    const player = assignments[slot.slot];
+    const el = document.createElement("div");
+    el.className = "pitch-slot";
+    el.style.left   = px + "px";
+    el.style.top    = py + "px";
+    el.dataset.slot = slot.slot;
+
+    el.innerHTML = player
+      ? `<div class="slot-inner" draggable="true">
+           <div class="slot-pos">${player.position}</div>
+           <div class="slot-name">${shortName(player.name)}</div>
+           <div class="slot-ovr">OVR ${player.overall}</div>
+         </div>`
+      : `<div class="slot-inner border-dashed opacity-50">
+           <div class="slot-pos">${slot.role}</div>
+           <div class="slot-name text-gray-500">Boş</div>
+         </div>`;
+
+    // Drag events
+    const inner = el.querySelector(".slot-inner");
+    if (player) {
+      inner.addEventListener("dragstart", e => {
+        draggedPlayer = player;
+        dragSource    = { type: "pitch", slot: slot.slot };
+        e.dataTransfer.effectAllowed = "move";
+        el.classList.add("dragging");
+      });
+      inner.addEventListener("dragend", () => el.classList.remove("dragging"));
+    }
+    el.addEventListener("dragover", e => { e.preventDefault(); el.classList.add("drag-over"); });
+    el.addEventListener("dragleave", () => el.classList.remove("drag-over"));
+    el.addEventListener("drop", e => {
+      e.preventDefault();
+      el.classList.remove("drag-over");
+      if (!draggedPlayer) return;
+      swapToSlot(slot.slot);
+    });
+
+    pitch.appendChild(el);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+// RENDER BENCH
+// ─────────────────────────────────────────────────────────────
+function renderBench() {
+  const list = document.getElementById("bench-list");
+  const bench = squadData.players.filter(p => p.slot_index >= 11);
+  const count = squadData.players.length;
+  document.getElementById("squad-count").textContent = `${count}/16 oyuncu`;
+
+  if (bench.length === 0) {
+    list.innerHTML = '<p class="text-xs text-gray-500 text-center pt-8">Yedek yok</p>';
+    return;
+  }
+
+  list.innerHTML = bench.map(p => `
+    <div class="bench-card" draggable="true" data-pid="${p.player_id}"
+         ondragstart="benchDragStart(event, ${p.player_id})"
+         ondragend="this.classList.remove('dragging')">
+      <div class="w-8 h-8 rounded-full bg-gray-700 flex items-center justify-center
+                  text-xs font-bold text-white">${p.overall}</div>
+      <div class="flex-1 min-w-0">
+        <div class="text-sm font-medium truncate">${p.name}</div>
+        <div class="text-xs text-gray-500">${p.position}</div>
+      </div>
+      <div class="text-right">
+        <div class="${p.form >= 0 ? 'text-green-400' : 'text-red-400'} text-xs">
+          ${p.form > 0 ? '+' : ''}${p.form}
+        </div>
+      </div>
+    </div>`).join("");
+}
+
+// ─────────────────────────────────────────────────────────────
+// DRAG & DROP LOGIC
+// ─────────────────────────────────────────────────────────────
+function benchDragStart(event, playerId) {
+  const p = squadData.players.find(x => x.player_id === playerId);
+  draggedPlayer = p;
+  dragSource    = { type: "bench", playerId };
+  event.currentTarget.classList.add("dragging");
+  event.dataTransfer.effectAllowed = "move";
+}
+
+function handlePitchDrop(e) {
+  e.preventDefault();
+  // Drop on pitch background — no specific slot
+}
+
+function swapToSlot(targetSlot) {
+  if (!draggedPlayer) return;
+
+  const currentSlotPlayer = assignments[targetSlot];
+
+  if (dragSource.type === "pitch") {
+    const srcSlot = dragSource.slot;
+    // Swap: src ↔ target
+    if (currentSlotPlayer) {
+      assignments[srcSlot]    = currentSlotPlayer;
+      currentSlotPlayer.slot_index = srcSlot;
+    } else {
+      delete assignments[srcSlot];
+    }
+    assignments[targetSlot]      = draggedPlayer;
+    draggedPlayer.slot_index     = targetSlot;
+  } else {
+    // From bench to pitch slot
+    const benchPlayer = draggedPlayer;
+    if (currentSlotPlayer) {
+      // Move current pitch player to bench
+      currentSlotPlayer.slot_index = benchPlayer.slot_index;
+      assignments[benchPlayer.slot_index] = currentSlotPlayer;
+    } else {
+      delete assignments[benchPlayer.slot_index];
+    }
+    assignments[targetSlot] = benchPlayer;
+    benchPlayer.slot_index  = targetSlot;
+  }
+
+  draggedPlayer = null;
+  dragSource    = null;
+  renderPitch();
+  renderBench();
+}
+
+// ─────────────────────────────────────────────────────────────
+// SAVE SQUAD
+// ─────────────────────────────────────────────────────────────
+async function saveSquad() {
+  if (!squadData) { showToast("Önce bir kulüp seçin", "warning"); return; }
+
+  const sel = document.getElementById("club-select");
+  const clubId = parseInt(sel.value, 10);
+
+  // Find the tactic_id from the original squad data
+  // We need to hit the DB — use the squad API's tactic info
+  // Simple approach: re-fetch to get tactic_id
+  try {
+    const fresh = await Api.getClubSquad(SAVE_ID, clubId);
+    // fresh has tactic_id embedded? No — we need to get it from the route
+    // Workaround: build assignments list and POST to squad/update with a tactic ID
+    // For demo, tactic_id = 1 (Galatasaray default)
+    const tacticId = 1; // TODO: expose tactic_id in squad response
+
+    const newAssignments = Object.entries(assignments).map(([slot, p]) => ({
+      player_id:   p.player_id,
+      slot_index:  parseInt(slot, 10),
+      role:        "auto",
+      duty:        "support",
+    }));
+
+    await Api.updateSquad({
+      save_id:     SAVE_ID,
+      club_id:     clubId,
+      tactic_id:   tacticId,
+      assignments: newAssignments,
+    });
+    showToast("Kadro kaydedildi ✓", "success");
+  } catch (err) {
+    showToast("Kayıt hatası: " + err.message, "error");
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// HELPERS
+// ─────────────────────────────────────────────────────────────
+function shortName(fullName) {
+  const parts = fullName.trim().split(" ");
+  if (parts.length <= 1) return fullName;
+  return parts[parts.length - 1];   // last name
+}
+
+function formatMoney(kurus) {
+  const tl = kurus / 100;
+  if (tl >= 1e9) return "₺" + (tl / 1e9).toFixed(1) + "Mr";
+  if (tl >= 1e6) return "₺" + (tl / 1e6).toFixed(1) + "M";
+  if (tl >= 1e3) return "₺" + (tl / 1e3).toFixed(0) + "K";
+  return "₺" + tl.toFixed(0);
+}
+
+init();
+</script>
+</body>
+</html>

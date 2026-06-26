@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Football-Sim — Maç İzleme</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: "class" };</script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <style>
+    body { background: #0d1117; }
+    #commentary-feed { scroll-behavior: smooth; }
+    .event-row { animation: slideIn .25s ease-out; }
+    @keyframes slideIn {
+      from { opacity:0; transform:translateY(-10px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+    .stat-bar-fill { transition: width .6s ease-out; }
+  </style>
+</head>
+<body class="min-h-screen text-gray-100 font-sans">
+
+<!-- NAV -->
+<nav class="border-b border-gray-800 px-6 py-3 flex items-center justify-between">
+  <div class="flex items-center gap-3">
+    <a href="index.html" class="text-gray-400 hover:text-white transition">
+      <i class="fa-solid fa-arrow-left"></i>
+    </a>
+    <i class="fa-solid fa-futbol text-green-400 text-xl"></i>
+    <span class="font-bold text-lg">Maç İzleme</span>
+  </div>
+  <div class="flex items-center gap-3">
+    <label class="text-xs text-gray-400">Hız</label>
+    <input id="speed-slider" type="range" min="0" max="3" value="1" class="w-24 accent-blue-500"/>
+    <span id="speed-label" class="text-xs text-blue-400 w-12">Normal</span>
+    <button id="play-btn" onclick="playCommentary()" disabled
+      class="bg-green-600 hover:bg-green-500 disabled:opacity-50 disabled:cursor-not-allowed
+             text-white px-4 py-1.5 rounded-lg text-sm font-medium transition flex items-center gap-2">
+      <i class="fa-solid fa-play"></i> Başlat
+    </button>
+  </div>
+</nav>
+
+<!-- SCOREBOARD -->
+<div class="bg-gray-900 border-b border-gray-800 py-6">
+  <div class="max-w-2xl mx-auto flex items-center justify-center gap-8 text-center">
+    <div class="flex-1">
+      <div id="home-name" class="text-lg font-bold truncate">–</div>
+      <div class="text-xs text-gray-500 mt-1">Ev Sahibi</div>
+    </div>
+    <div class="flex items-center gap-4">
+      <span id="home-score" class="text-5xl font-extrabold tabular-nums text-white">0</span>
+      <span class="text-3xl text-gray-600">–</span>
+      <span id="away-score" class="text-5xl font-extrabold tabular-nums text-white">0</span>
+    </div>
+    <div class="flex-1">
+      <div id="away-name" class="text-lg font-bold truncate">–</div>
+      <div class="text-xs text-gray-500 mt-1">Deplasman</div>
+    </div>
+  </div>
+  <!-- Live clock -->
+  <div class="text-center mt-3">
+    <span id="match-clock"
+      class="bg-gray-800 text-green-400 text-sm font-mono px-3 py-1 rounded-full border border-gray-700">
+      0'
+    </span>
+    <span id="match-status" class="ml-2 text-xs text-gray-500">Başlamadı</span>
+  </div>
+</div>
+
+<!-- MAIN: Stats + Commentary -->
+<div class="max-w-5xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+  <!-- Match Stats (left) -->
+  <div class="space-y-5">
+    <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider">Maç İstatistikleri</h2>
+    <div id="stats-panel" class="space-y-4">
+      <!-- Filled by JS -->
+      <div class="text-xs text-gray-600">Maç başladıktan sonra güncellenir.</div>
+    </div>
+  </div>
+
+  <!-- Commentary feed (centre + right) -->
+  <div class="lg:col-span-2">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider">Maç Anlatımı</h2>
+      <label class="flex items-center gap-2 text-xs text-gray-400 cursor-pointer">
+        <input id="all-events-toggle" type="checkbox" class="accent-blue-500"/>
+        Tüm olayları göster
+      </label>
+    </div>
+    <div id="commentary-feed"
+         class="h-[480px] overflow-y-auto bg-gray-900 rounded-2xl border border-gray-800 p-4 space-y-2">
+      <p class="text-sm text-gray-600 text-center pt-16">Maçı başlatmak için ▶️ düğmesine tıklayın.</p>
+    </div>
+  </div>
+</div>
+
+<!-- PLAYER RATINGS TABLE -->
+<div id="ratings-section" class="max-w-5xl mx-auto px-4 pb-12 hidden">
+  <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">Oyuncu Reytingleri</h2>
+  <div class="grid grid-cols-2 gap-4">
+    <div>
+      <div id="home-name-ratings" class="text-xs text-gray-500 mb-2">–</div>
+      <div id="home-ratings" class="space-y-1"></div>
+    </div>
+    <div>
+      <div id="away-name-ratings" class="text-xs text-gray-500 mb-2">–</div>
+      <div id="away-ratings" class="space-y-1"></div>
+    </div>
+  </div>
+</div>
+
+<!-- SIMULATE FORM (if no cached result) -->
+<div id="sim-form" class="max-w-lg mx-auto px-4 py-12 hidden">
+  <div class="bg-gray-900 border border-gray-800 rounded-2xl p-6 space-y-4">
+    <h2 class="font-semibold text-lg">Maç Simüle Et</h2>
+    <div>
+      <label class="text-xs text-gray-400 block mb-1">Fixture ID</label>
+      <input id="fixture-id-input" type="number" value="1" min="1"
+        class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm
+               focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+    </div>
+    <div>
+      <label class="text-xs text-gray-400 block mb-1">Sezon Etiketi</label>
+      <input id="season-input" type="text" value="2025/26"
+        class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm
+               focus:outline-none focus:ring-2 focus:ring-blue-500"/>
+    </div>
+    <button onclick="fetchAndSimulate()"
+      class="w-full bg-blue-600 hover:bg-blue-500 text-white py-2.5 rounded-lg
+             text-sm font-medium transition flex items-center justify-center gap-2">
+      <i class="fa-solid fa-bolt"></i> Simüle Et
+    </button>
+    <div id="sim-loading" class="hidden text-center text-sm text-gray-400">
+      <i class="fa-solid fa-spinner fa-spin mr-2"></i>Simüle ediliyor…
+    </div>
+    <div id="sim-error" class="hidden text-center text-sm text-red-400"></div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+const SAVE_ID = parseInt(localStorage.getItem("saveId") ?? "1", 10);
+const SPEED_DELAYS = [800, 350, 120, 30];  // ms per event at speeds 0-3
+const SPEED_LABELS  = ["Yavaş", "Normal", "Hızlı", "Max"];
+
+let matchData = null;
+let isPlaying = false;
+let playIndex = 0;
+
+const HIGHLIGHT = new Set(["goal", "card", "save", "sub", "injury", "header"]);
+const HIGH_XG = 0.35;
+
+// ─────────────────────────────────────────────────────────────
+// ICONS & COMMENTARY TEMPLATES
+// ─────────────────────────────────────────────────────────────
+function eventIcon(e) {
+  const m = { goal:"⚽", card:"🟨", save:"🧤", sub:"🔄", injury:"🏥",
+              foul:"⚠️", header:"⬆️", shot:"🎯", corner:"🚩",
+              offside:"🚫", interception:"🛡️", tackle:"💪", pass:"→" };
+  if (e.event_type === "card" && e.outcome === "red") return "🟥";
+  return m[e.event_type] ?? "•";
+}
+
+function eventText(e) {
+  const pn = e.player_name ?? `#${e.player_id}`;
+  const sn = e.secondary_name;
+  switch (e.event_type) {
+    case "goal":
+      return `<span class="text-green-400 font-bold">GOL!</span> ${pn} skoru değiştiriyor!`
+           + (sn ? ` <span class="text-gray-400">(asist: ${sn})</span>` : "");
+    case "shot":
+      return `${pn} şut çekiyor — xG: <span class="text-blue-300">${(e.xg ?? 0).toFixed(3)}</span>`
+           + ` [${e.outcome ?? "?"}]`;
+    case "header":
+      return `${pn} kafa vuruşu — xG: <span class="text-blue-300">${(e.xg ?? 0).toFixed(3)}</span>`
+           + ` [${e.outcome ?? "?"}]`;
+    case "save":
+      return `<span class="text-purple-400">Kurtarış!</span> Kaleci ${pn} şutu defliyor.`;
+    case "card":
+      if (e.outcome === "red") return `<span class="text-red-400">KIRMIZI KART!</span> ${pn} oyun dışı.`;
+      return `<span class="text-yellow-400">Sarı kart</span> — ${pn}.`;
+    case "sub":
+      return `Değişiklik: <span class="text-blue-300">${pn}</span> sahaya çıkıyor`
+           + (sn ? `, ${sn} çıkıyor` : "") + ".";
+    case "injury":
+      return `<span class="text-red-400">Sakatlanma!</span> ${pn} yerde kalmış.`;
+    case "foul":
+      return `Faul — ${pn}.`;
+    case "corner":
+      return "Korner.";
+    case "offside":
+      return "Ofsayt.";
+    default:
+      return `${e.event_type} — ${pn}`;
+  }
+}
+
+function shouldShow(e, showAll) {
+  if (showAll) return e.event_type !== "pass" && e.event_type !== "interception";
+  if (HIGHLIGHT.has(e.event_type)) return true;
+  if ((e.event_type === "shot" || e.event_type === "header") && (e.xg ?? 0) >= HIGH_XG) return true;
+  return false;
+}
+
+// ─────────────────────────────────────────────────────────────
+// LOAD DATA
+// ─────────────────────────────────────────────────────────────
+function loadCachedMatch() {
+  const raw = sessionStorage.getItem("lastMatch");
+  if (raw) { setMatchData(JSON.parse(raw)); return true; }
+  return false;
+}
+
+function setMatchData(data) {
+  matchData = data;
+  document.getElementById("home-name").textContent = data.home_club_name;
+  document.getElementById("away-name").textContent = data.away_club_name;
+  document.getElementById("match-status").textContent = "Hazır — Başlat'a basın";
+  document.getElementById("play-btn").disabled = false;
+  document.getElementById("sim-form").classList.add("hidden");
+}
+
+async function fetchAndSimulate() {
+  const fixtureId  = parseInt(document.getElementById("fixture-id-input").value, 10);
+  const season     = document.getElementById("season-input").value.trim();
+  const loadEl     = document.getElementById("sim-loading");
+  const errEl      = document.getElementById("sim-error");
+  loadEl.classList.remove("hidden");
+  errEl.classList.add("hidden");
+
+  try {
+    const result = await Api.simulateMatch(SAVE_ID, fixtureId, season, null, true);
+    sessionStorage.setItem("lastMatch", JSON.stringify(result));
+    setMatchData(result);
+    showToast("Maç simüle edildi! Başlat'a basın.", "success");
+  } catch (err) {
+    errEl.textContent = "Hata: " + err.message;
+    errEl.classList.remove("hidden");
+  } finally {
+    loadEl.classList.add("hidden");
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// PLAY COMMENTARY
+// ─────────────────────────────────────────────────────────────
+async function playCommentary() {
+  if (!matchData || isPlaying) return;
+  isPlaying = true;
+  document.getElementById("play-btn").disabled = true;
+  document.getElementById("match-status").textContent = "⚡ Oynanıyor…";
+
+  const feed = document.getElementById("commentary-feed");
+  feed.innerHTML = "";
+  playIndex = 0;
+
+  let homeScore = 0, awayScore = 0;
+
+  const showAll = document.getElementById("all-events-toggle").checked;
+  const filteredEvents = matchData.events.filter(e => shouldShow(e, showAll));
+
+  for (const ev of filteredEvents) {
+    const delay = SPEED_DELAYS[parseInt(document.getElementById("speed-slider").value, 10)];
+    await sleep(delay);
+
+    // Update scoreboard
+    if (ev.event_type === "goal") {
+      if (ev.team_club_id === matchData.home_club_id) homeScore++;
+      else awayScore++;
+      document.getElementById("home-score").textContent = homeScore;
+      document.getElementById("away-score").textContent = awayScore;
+      document.getElementById("home-score").classList.add("text-green-300");
+      setTimeout(() => document.getElementById("home-score").classList.remove("text-green-300"), 800);
+    }
+
+    // Clock
+    document.getElementById("match-clock").textContent = `${ev.minute}'`;
+
+    // Commentary row
+    const row = document.createElement("div");
+    row.className = "event-row flex items-start gap-3 text-sm";
+    const isGoal = ev.event_type === "goal";
+    const isCard = ev.event_type === "card";
+    row.innerHTML = `
+      <span class="text-xs text-gray-500 w-10 pt-0.5 shrink-0 text-right">${ev.minute}'</span>
+      <span class="text-base shrink-0">${eventIcon(ev)}</span>
+      <span class="${isGoal ? 'font-semibold' : ''} ${isCard && ev.outcome==='red' ? 'text-red-300' : ''}
+                  leading-relaxed">${eventText(ev)}</span>`;
+    feed.prepend(row);
+
+    updateStatsBars();
+  }
+
+  // Final
+  document.getElementById("match-status").textContent = "Maç bitti";
+  document.getElementById("match-clock").textContent = "90+";
+  isPlaying = false;
+  showRatings();
+  showToast(`Maç sonu: ${homeScore} – ${awayScore}`, "success", 5000);
+}
+
+function updateStatsBars() {
+  if (!matchData) return;
+  const homeP = matchData.possession_home_pct;
+  const awayP = 100 - homeP;
+  const stats = [
+    { label: "Topa Sahip Olma", home: homeP + "%", away: awayP + "%",
+      homePct: homeP, awayPct: awayP },
+    { label: "Şutlar", home: matchData.home_shots, away: matchData.away_shots,
+      homePct: Math.round(matchData.home_shots / Math.max(1, matchData.home_shots + matchData.away_shots) * 100),
+      awayPct: Math.round(matchData.away_shots / Math.max(1, matchData.home_shots + matchData.away_shots) * 100) },
+    { label: "xG", home: matchData.home_xg.toFixed(2), away: matchData.away_xg.toFixed(2),
+      homePct: Math.round(matchData.home_xg / Math.max(0.01, matchData.home_xg + matchData.away_xg) * 100),
+      awayPct: Math.round(matchData.away_xg / Math.max(0.01, matchData.home_xg + matchData.away_xg) * 100) },
+  ];
+
+  document.getElementById("stats-panel").innerHTML = stats.map(s => `
+    <div>
+      <div class="flex justify-between text-xs text-gray-400 mb-1">
+        <span class="font-medium text-white">${s.home}</span>
+        <span class="text-gray-500">${s.label}</span>
+        <span class="font-medium text-white">${s.away}</span>
+      </div>
+      <div class="flex h-2 rounded-full overflow-hidden bg-gray-800">
+        <div class="bg-blue-500 stat-bar-fill" style="width:${s.homePct}%"></div>
+        <div class="bg-red-500 stat-bar-fill" style="width:${s.awayPct}%"></div>
+      </div>
+    </div>`).join("");
+}
+
+function showRatings() {
+  const section = document.getElementById("ratings-section");
+  section.classList.remove("hidden");
+  document.getElementById("home-name-ratings").textContent = matchData.home_club_name;
+  document.getElementById("away-name-ratings").textContent = matchData.away_club_name;
+
+  const homeStats = matchData.player_stats
+    .filter(s => matchData.events.some(e => e.team_club_id === matchData.home_club_id && e.player_id === s.player_id))
+    .sort((a, b) => b.rating - a.rating);
+  const awayStats = matchData.player_stats
+    .filter(s => !homeStats.includes(s))
+    .sort((a, b) => b.rating - a.rating);
+
+  function ratingColour(r) {
+    if (r >= 8.5) return "text-yellow-300";
+    if (r >= 7.5) return "text-green-400";
+    if (r >= 6.5) return "text-blue-300";
+    if (r >= 5.5) return "text-gray-300";
+    return "text-red-400";
+  }
+
+  function renderStats(list, containerId) {
+    document.getElementById(containerId).innerHTML = list.map(s => `
+      <div class="flex items-center gap-2 text-xs bg-gray-900 rounded-lg px-3 py-1.5
+                  border border-gray-800">
+        <span class="w-16 font-medium truncate">${s.player_name ?? s.player_id}</span>
+        <span class="${ratingColour(s.rating)} font-bold w-8 text-right">${s.rating.toFixed(1)}</span>
+        <span class="text-gray-600">|</span>
+        <span class="text-green-400">G${s.goals}</span>
+        <span class="text-blue-400">A${s.assists}</span>
+        <span class="text-gray-400">${s.passes_completed}/${s.passes}pas</span>
+        ${s.yellow ? '<span class="text-yellow-400">🟨</span>' : ''}
+        ${s.red    ? '<span class="text-red-400">🟥</span>' : ''}
+      </div>`).join("");
+  }
+
+  renderStats(homeStats, "home-ratings");
+  renderStats(awayStats, "away-ratings");
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// Speed label update
+document.getElementById("speed-slider").addEventListener("input", function() {
+  document.getElementById("speed-label").textContent = SPEED_LABELS[this.value];
+});
+
+// ─────────────────────────────────────────────────────────────
+// INIT
+// ─────────────────────────────────────────────────────────────
+if (!loadCachedMatch()) {
+  document.getElementById("sim-form").classList.remove("hidden");
+}
+updateStatsBars();
+</script>
+</body>
+</html>
